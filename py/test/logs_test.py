@@ -1,3 +1,4 @@
+import time
 # Copyright Modal Labs 2026
 import asyncio
 import pytest
@@ -2852,3 +2853,20 @@ def test_cli_logs_variant_scope(
         assert request.parametrized_function_id == ("" if all_variants else selected_id)
         assert request.task_id == "ta-test1"
         assert request.function_call_id == ("fc-test" if command == "function" else "")
+
+
+def test_parse_time_arg_naive_iso_uses_historical_dst_offset(monkeypatch):
+    if not hasattr(time, "tzset"):
+        pytest.skip("time.tzset not available on this platform")
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        now = datetime(2026, 11, 2, 12, 0, tzinfo=UTC)
+        # Oct 31, 2026 is EDT (UTC-4); Nov 2, 2026 is EST (UTC-5).
+        oct31 = _parse_time_arg("2026-10-31T11:00:00", now, now=now)
+        nov02 = _parse_time_arg("2026-11-02T11:00:00", now, now=now)
+        assert oct31.astimezone(UTC) == datetime(2026, 10, 31, 15, 0, tzinfo=UTC)
+        assert nov02.astimezone(UTC) == datetime(2026, 11, 2, 16, 0, tzinfo=UTC)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
